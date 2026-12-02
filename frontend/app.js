@@ -624,17 +624,26 @@ async function saveEdits() {
 }
 $("#rerender-btn").addEventListener("click", saveEdits);
 
-// Per-bubble size -/+ (10% steps, 40%..200%) and "Fit to original box": redraw right away
+// Change a bubble's text size by `step` (10% steps, 40%..200%). Returns false at the limit.
+function stepSize(row, step) {
+  const scale = Math.min(2, Math.max(0.4, Math.round((Number(row.dataset.scale) + step) * 10) / 10));
+  if (scale === Number(row.dataset.scale)) return false;
+  row.dataset.scale = scale;
+  row.querySelector(".size-val").textContent = `${Math.round(scale * 100)}%`;
+  return true;
+}
+// Move a bubble's text by (dx, dy) image pixels
+function moveText(row, dx, dy) {
+  row.dataset.ox = Number(row.dataset.ox) + Math.round(dx);
+  row.dataset.oy = Number(row.dataset.oy) + Math.round(dy);
+  row.querySelector(".nudge-reset").classList.toggle("moved", row.dataset.ox != 0 || row.dataset.oy != 0);
+}
+
+// Per-bubble size -/+ and "Fit to original box": redraw right away
 $("#bubbles").addEventListener("click", (e) => {
   const btn = e.target.closest(".size-down, .size-up");
   if (!btn) return;
-  const row = btn.closest(".bubble");
-  const step = btn.classList.contains("size-up") ? 0.1 : -0.1;
-  const scale = Math.min(2, Math.max(0.4, Math.round((Number(row.dataset.scale) + step) * 10) / 10));
-  if (scale === Number(row.dataset.scale)) return;
-  row.dataset.scale = scale;
-  row.querySelector(".size-val").textContent = `${Math.round(scale * 100)}%`;
-  saveEdits();
+  if (stepSize(btn.closest(".bubble"), btn.classList.contains("size-up") ? 0.1 : -0.1)) saveEdits();
 });
 // ------------------------------------------------- edit on the page (click a bubble)
 // Each translated bubble gets an invisible click target over the translated image. Clicking
@@ -670,7 +679,7 @@ function drawHotspots() {
     hs.type = "button";
     hs.className = "hotspot" + (r.id === popId ? " selected" : "");
     hs.dataset.id = r.id;
-    hs.title = `Bubble ${r.id + 1}: click to adjust`;
+    hs.title = `Bubble ${r.id + 1}: click to adjust, drag to move, scroll to resize`;
     hs.setAttribute("aria-label", `Adjust bubble ${r.id + 1}`);
     Object.assign(hs.style, {
       left: `${Math.max(0, x1) / W * 100}%`, top: `${Math.max(0, y1) / H * 100}%`,
@@ -682,10 +691,84 @@ function drawHotspots() {
   if (popId !== null) requestAnimationFrame(placePop);
 }
 
+// Click a bubble: open its panel. Drag it: move the text. Mouse wheel over the selected
+// bubble: resize its text. While dragging, the outline carries a copy of the text so you
+// can see where it'll land; the page is redrawn when you let go.
+let drag = null;           // {hs, id, x, y, moved, imgRect, base} while the pointer is down
+let suppressClick = false; // a drag ends with a click event; don't treat it as a click
+
+$("#hotspots").addEventListener("pointerdown", (e) => {
+  const hs = e.target.closest(".hotspot");
+  if (!hs || e.button !== 0) return;
+  // On touch screens only the selected bubble drags, so the page still scrolls normally
+  if (e.pointerType === "touch" && !hs.classList.contains("selected")) return;
+  const imgRect = $("#img-translated").getBoundingClientRect(), r = hs.getBoundingClientRect();
+  drag = { hs, id: Number(hs.dataset.id), x: e.clientX, y: e.clientY, moved: false, imgRect,
+           base: [r.left - imgRect.left, r.top - imgRect.top] };
+  hs.setPointerCapture(e.pointerId);
+});
+
+$("#hotspots").addEventListener("pointermove", (e) => {
+  if (!drag) return;
+  const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+  if (!drag.moved && Math.hypot(dx, dy) < 4) return;   // small wobble = still a click
+  if (!drag.moved) {
+    drag.moved = true;
+    const { hs, imgRect, base } = drag;
+    hs.classList.add("dragging");
+    Object.assign(hs.style, {   // a moving copy of the text under the outline
+      backgroundImage: `url("${$("#img-translated").src}")`,
+      backgroundSize: `${imgRect.width}px ${imgRect.height}px`,
+      backgroundPosition: `${-base[0]}px ${-base[1]}px`,
+    });
+  }
+  drag.hs.style.transform = `translate(${dx}px, ${dy}px)`;
+});
+
+function endDrag(e) {
+  if (!drag) return;
+  const d = drag;
+  drag = null;
+  if (!d.moved) return;   // it was a click: the click handler opens the panel
+  suppressClick = true;
+  setTimeout(() => { suppressClick = false; }, 0);
+  const img = $("#img-translated");
+  const k = img.naturalWidth / d.imgRect.width;   // screen pixels -> image pixels
+  const row = bubbleRow(d.id);
+  if (row && e.type === "pointerup") {
+    moveText(row, (e.clientX - d.x) * k, (e.clientY - d.y) * k);
+    if (popId !== d.id) openPop(d.id); else syncPop();
+    saveEdits();   // the redraw replaces the outlines (and the moving copy)
+  } else {
+    d.hs.classList.remove("dragging");
+    d.hs.style.transform = d.hs.style.backgroundImage = "";
+  }
+}
+$("#hotspots").addEventListener("pointerup", endDrag);
+$("#hotspots").addEventListener("pointercancel", endDrag);
+
 $("#hotspots").addEventListener("click", (e) => {
   const hs = e.target.closest(".hotspot");
-  if (hs) openPop(Number(hs.dataset.id));
+  if (hs && !suppressClick) openPop(Number(hs.dataset.id));
 });
+
+// Mouse wheel over the selected bubble: up = bigger, down = smaller. Small trackpad
+// movements add up until they're worth one 10% step; redraws are grouped.
+let wheelSum = 0, wheelTimer = null;
+$("#hotspots").addEventListener("wheel", (e) => {
+  const hs = e.target.closest(".hotspot.selected");
+  if (!hs) return;   // not selected: let the page scroll as usual
+  e.preventDefault();
+  wheelSum += e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY;   // Firefox can report lines
+  if (Math.abs(wheelSum) < 50) return;
+  const row = bubbleRow(Number(hs.dataset.id));
+  const changed = row && stepSize(row, wheelSum < 0 ? 0.1 : -0.1);
+  wheelSum = 0;
+  if (!changed) return;
+  syncPop();
+  clearTimeout(wheelTimer);
+  wheelTimer = setTimeout(saveEdits, 250);
+}, { passive: false });
 
 function openPop(id) {
   const row = bubbleRow(id);
@@ -801,8 +884,7 @@ $("#bubbles").addEventListener("click", (e) => {
     row.dataset.ox = 0; row.dataset.oy = 0;
   } else {
     const step = Math.max(2, Math.round(($("#img-original").naturalWidth || 1000) / 200));
-    row.dataset.ox = Number(row.dataset.ox) + Number(btn.dataset.dx) * step;
-    row.dataset.oy = Number(row.dataset.oy) + Number(btn.dataset.dy) * step;
+    moveText(row, Number(btn.dataset.dx) * step, Number(btn.dataset.dy) * step);
   }
   row.querySelector(".nudge-reset").classList.toggle("moved", row.dataset.ox != 0 || row.dataset.oy != 0);
   saveEdits();

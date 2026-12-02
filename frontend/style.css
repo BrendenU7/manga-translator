@@ -478,3 +478,9 @@ main.results { max-width: 1000px; }
 /* Phones: dock to the bottom of the screen instead of floating over the page */
 .bubble-pop.docked { left: 0 !important; right: 0; top: auto !important; bottom: 0; width: auto; max-width: none;
   border-radius: 14px 14px 0 0; padding-bottom: max(12px, env(safe-area-inset-bottom)); }
+
+/* Drag to move / scroll to resize on the page */
+.hotspot { cursor: grab; touch-action: auto; }
+.hotspot.selected { touch-action: none; }            /* phones: drag the selected bubble, scroll elsewhere */
+.hotspot.dragging { cursor: grabbing; z-index: 2; border-style: solid; border-color: var(--accent);
+  background-repeat: no-repeat; opacity: .9; }
