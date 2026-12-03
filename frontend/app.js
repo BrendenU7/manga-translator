@@ -564,6 +564,10 @@ function showResult(page) {
           <button type="button" class="size-up" aria-label="Bigger text">+</button></span>
         <label title="Draw this bubble's text only where the original lettering was">
           <input type="checkbox" class="fit-orig"> Fit to original box</label>
+        <label title="A background behind the text makes it easier to read over busy artwork">
+          Background <select class="text-bg">
+            <option value="none">None</option><option value="box">Box</option><option value="soft">Soft</option>
+          </select></label>
         <span class="move-ctl">Move
           <span class="nudge" role="group" aria-label="Move this bubble's text">
             <button type="button" data-dx="-1" data-dy="-1" aria-label="Move up-left">↖</button>
@@ -584,6 +588,7 @@ function showResult(page) {
     row.dataset.scale = r.font_scale ?? 1;
     row.querySelector(".size-val").textContent = `${Math.round(row.dataset.scale * 100)}%`;
     row.querySelector(".fit-orig").checked = !!r.fit_original;
+    row.querySelector(".text-bg").value = r.text_bg || "none";
     row.dataset.ox = r.offset_x || 0;
     row.dataset.oy = r.offset_y || 0;
     row.querySelector(".nudge-reset").classList.toggle("moved", !!(r.offset_x || r.offset_y));
@@ -607,7 +612,8 @@ async function saveEdits() {
     const ta = row.querySelector("textarea");
     return { id: Number(ta.dataset.id), text: ta.value, scale: Number(row.dataset.scale),
              fit_original: row.querySelector(".fit-orig").checked,
-             offset_x: Number(row.dataset.ox), offset_y: Number(row.dataset.oy) };
+             offset_x: Number(row.dataset.ox), offset_y: Number(row.dataset.oy),
+             text_bg: row.querySelector(".text-bg").value };
   });
   const res = await fetch(`/api/jobs/${job.id}/translations`, {
     method: "PUT",
@@ -799,6 +805,7 @@ function syncPop() {
   if (!row) return;
   $("#pop-size").textContent = row.querySelector(".size-val").textContent;
   $("#pop-fit").checked = row.querySelector(".fit-orig").checked;
+  $("#pop-bg").value = row.querySelector(".text-bg").value;
   $("#pop-nudge .nudge-reset").classList.toggle("moved", row.querySelector(".nudge-reset").classList.contains("moved"));
 }
 
@@ -840,6 +847,12 @@ function rowControl(selector) {
 }
 $("#pop-smaller").addEventListener("click", () => { rowControl(".size-down")?.click(); syncPop(); });
 $("#pop-bigger").addEventListener("click", () => { rowControl(".size-up")?.click(); syncPop(); });
+$("#pop-bg").addEventListener("change", (e) => {
+  const sel = rowControl(".text-bg");
+  if (!sel) return;
+  sel.value = e.target.value;
+  sel.dispatchEvent(new Event("change", { bubbles: true }));
+});
 $("#pop-fit").addEventListener("change", (e) => {
   const box = rowControl(".fit-orig");
   if (!box) return;
@@ -890,7 +903,7 @@ $("#bubbles").addEventListener("click", (e) => {
   saveEdits();
 });
 $("#bubbles").addEventListener("change", (e) => {
-  if (e.target.classList.contains("fit-orig")) saveEdits();
+  if (e.target.classList.contains("fit-orig") || e.target.classList.contains("text-bg")) saveEdits();
 });
 
 // Changing the font of a finished page re-renders it right away

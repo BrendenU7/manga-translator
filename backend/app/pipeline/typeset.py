@@ -12,7 +12,7 @@ import unicodedata
 
 import cv2
 import numpy as np
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 from .. import config
 from . import fonts
@@ -366,6 +366,37 @@ def separate_boxes(regions: list[TextRegion]) -> None:
             a.render_box, b.render_box = tuple(ra), tuple(rb)
 
 
+TEXT_BACKGROUNDS = ("none", "box", "soft")   # editor choices, see draw_text_background
+
+
+def draw_text_background(pil: Image.Image, draw: ImageDraw.ImageDraw, style: str,
+                         block: tuple, size: int) -> None:
+    """Paint a background behind a text block so it reads well over busy artwork.
+
+    box:  a white rounded box with a thin black border (the usual caption look).
+    soft: the art fades to white behind the text, with no hard edge.
+    block is the text's (x1, y1, x2, y2); padding scales with the font size.
+    """
+    pad = max(6, int(size * 0.45))
+    w, h = pil.size
+    x1, y1 = max(0, block[0] - pad), max(0, block[1] - pad)
+    x2, y2 = min(w - 1, block[2] + pad), min(h - 1, block[3] + pad * 0.6)
+    if style == "box":
+        draw.rounded_rectangle((x1, y1, x2, y2), radius=max(4, size // 2), fill=(255, 255, 255),
+                               outline=(0, 0, 0), width=max(2, size // 12))
+    elif style == "soft":
+        # Solid white well past the text, then blurred: the letters sit on full white and
+        # the fade to the artwork happens outside them
+        blur = max(3, size * 0.4)
+        grow = blur * 1.5
+        mask = Image.new("L", pil.size, 0)
+        ImageDraw.Draw(mask).rounded_rectangle(
+            (max(0, x1 - grow), max(0, y1 - grow), min(w - 1, x2 + grow), min(h - 1, y2 + grow)),
+            radius=max(6, int(size * 1.2)), fill=255)
+        mask = mask.filter(ImageFilter.GaussianBlur(blur))
+        pil.paste((255, 255, 255), (0, 0, w, h), mask)
+
+
 def typeset(clean_img: np.ndarray, regions: list[TextRegion], target_lang: str = "en",
             font_style: str = "manga") -> np.ndarray:
     pil = Image.fromarray(clean_img)
@@ -410,7 +441,11 @@ def typeset(clean_img: np.ndarray, regions: list[TextRegion], target_lang: str =
             page_h, page_w = clean_img.shape[:2]
             cx = min(max(cx + r.offset_x, half_w + 2), page_w - half_w - 2)
             y = int(min(max(y + r.offset_y, 2), page_h - total_h - 2))
-        stroke = 0 if r.on_light_bg else max(2, font.size // 8)
+        if r.text_bg in TEXT_BACKGROUNDS[1:]:
+            block_w = max((font.getlength(line) for line in lines), default=0)
+            draw_text_background(pil, draw, r.text_bg, (cx - block_w / 2, y, cx + block_w / 2, y + total_h), font.size)
+        # White outline keeps text readable on artwork; not needed on paper or a background
+        stroke = 0 if (r.on_light_bg or r.text_bg != "none") else max(2, font.size // 8)
         for line in lines:
             draw.text((cx, y), line, font=font, fill=(0, 0, 0), anchor="ma",
                       stroke_width=stroke, stroke_fill=(255, 255, 255))

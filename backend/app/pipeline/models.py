@@ -18,6 +18,7 @@ class TextRegion:
     fit_original: bool = False                # editor: draw only inside the original text's box
     offset_x: int = 0                         # editor: move the text right (+) / left (-), pixels
     offset_y: int = 0                         # editor: move the text down (+) / up (-), pixels
+    text_bg: str = "none"                     # editor: background behind the text: none | box | soft
 
     def to_dict(self) -> dict:
         return asdict(self)

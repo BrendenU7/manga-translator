@@ -249,6 +249,7 @@ class Edit(BaseModel):
     fit_original: bool | None = None    # keep the text inside the original lettering's box
     offset_x: int | None = None         # move the text right/left, pixels (arrow pad)
     offset_y: int | None = None         # move the text down/up, pixels
+    text_bg: str | None = None          # background behind the text: none | box | soft
 
 
 class EditRequest(BaseModel):
@@ -266,7 +267,8 @@ def edit_translations(job_id: str, body: EditRequest, user: User = Depends(curre
     job = jobs.update_translations(
         job, {e.id: e.text for e in body.translations}, body.font_style,
         {e.id: {"scale": e.scale, "fit_original": e.fit_original,
-                "offset_x": e.offset_x, "offset_y": e.offset_y} for e in body.translations})
+                "offset_x": e.offset_x, "offset_y": e.offset_y, "text_bg": e.text_bg}
+         for e in body.translations})
     return _job_json(job)
 
 

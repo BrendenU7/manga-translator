@@ -299,7 +299,8 @@ def update_translations(job: Job, edits: dict[int, str], font_style: str | None 
 
     edits: new text per bubble id. layout: per bubble id, any of
     {"scale": text size multiplier, "fit_original": draw inside the original text's box,
-     "offset_x"/"offset_y": move the text by this many pixels}.
+     "offset_x"/"offset_y": move the text by this many pixels,
+     "text_bg": "none" | "box" | "soft" background behind the text}.
     """
     if font_style:
         job.font_style = font_style
@@ -312,6 +313,8 @@ def update_translations(job: Job, edits: dict[int, str], font_style: str | None 
             r.font_scale = float(min(2.0, max(0.4, opts["scale"])))
         if opts.get("fit_original") is not None:
             r.fit_original = bool(opts["fit_original"])
+        if opts.get("text_bg") in ("none", "box", "soft"):  # background behind the text
+            r.text_bg = opts["text_bg"]
         for key in ("offset_x", "offset_y"):  # arrow pad; the drawing keeps text on the page
             if opts.get(key) is not None:
                 setattr(r, key, int(max(-5000, min(5000, opts[key]))))

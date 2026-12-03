@@ -429,3 +429,44 @@ def test_text_already_in_target_language_is_left_untouched():
     assert "already in English, return an empty string" in " ".join(system.split())
     system_es, _ = translate.build_messages([r], "auto", "es")
     assert "already in Spanish" in system_es
+
+
+def test_text_background_box_and_soft():
+    """Box paints a white box with a border behind the text; Soft fades the art to white;
+    None leaves the art as it was."""
+    import importlib
+    ts = importlib.import_module("backend.app.pipeline.typeset")
+    art = np.full((300, 300, 3), 60, np.uint8)            # dark, busy-ish background
+    art[::4, :] = 20
+
+    def render(bg):
+        r = TextRegion(id=0, box=(100, 120, 200, 180), line_boxes=[(100, 120, 200, 180)],
+                       source_text="あ" * 6, translated_text="Run!", render_box=(100, 120, 200, 180),
+                       on_light_bg=False, text_bg=bg)
+        return ts.typeset(art, [r])
+
+    none, box, soft = render("none"), render("box"), render("soft")
+    area_ = (slice(100, 200), slice(60, 240))
+    white = lambda im: int((im[area_].min(axis=2) > 230).sum())
+    assert white(box) > white(none) + 400        # a white patch appeared behind the text
+    assert white(soft) > white(none) + 200
+    assert box[2:20, 2:20].mean() == none[2:20, 2:20].mean()   # far away: untouched
+    # the box has a dark border, the soft fade doesn't
+    edge_box = box[100:200, 60:240].min(axis=2)
+    assert (edge_box < 40).sum() > 0
+
+
+def test_editor_saves_text_background(tmp_path, monkeypatch):
+    from backend.app import config, jobs
+    from backend.app.pipeline.models import TextRegion
+    from PIL import Image
+    monkeypatch.setattr(config, "DATA_DIR", tmp_path)
+    job = jobs.Job(id="abcdef654321", filename="p.png", source_lang="ja", target_lang="en",
+                   status="done", stage="done", owner=1)
+    job.dir.mkdir(parents=True, exist_ok=True)
+    Image.fromarray(np.full((200, 200, 3), 255, np.uint8)).save(job.dir / "cleaned.png")
+    job.regions = [TextRegion(id=0, box=(50, 50, 150, 120), translated_text="Hi!").to_dict()]
+    job = jobs.update_translations(job, {0: "Hi!"}, None, {0: {"text_bg": "soft"}})
+    assert TextRegion.from_dict(job.regions[0]).text_bg == "soft"
+    job = jobs.update_translations(job, {0: "Hi!"}, None, {0: {"text_bg": "neon"}})  # ignored
+    assert TextRegion.from_dict(job.regions[0]).text_bg == "soft"

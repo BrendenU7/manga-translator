@@ -484,3 +484,7 @@ main.results { max-width: 1000px; }
 .hotspot.selected { touch-action: none; }            /* phones: drag the selected bubble, scroll elsewhere */
 .hotspot.dragging { cursor: grabbing; z-index: 2; border-style: solid; border-color: var(--accent);
   background-repeat: no-repeat; opacity: .9; }
+
+/* Background behind the text (None / Box / Soft) */
+.bubble .text-bg, .bubble-pop #pop-bg { padding: 3px 6px; font-size: 13px; border-radius: 6px;
+  background: var(--surface); color: var(--ink); border: 1px solid var(--line); }
