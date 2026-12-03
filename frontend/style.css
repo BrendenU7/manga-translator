@@ -488,3 +488,5 @@ main.results { max-width: 1000px; }
 /* Background behind the text (None / Box / Soft) */
 .bubble .text-bg, .bubble-pop #pop-bg { padding: 3px 6px; font-size: 13px; border-radius: 6px;
   background: var(--surface); color: var(--ink); border: 1px solid var(--line); }
+#text-bg, #page-bg { padding: 3px 6px; border-radius: 6px; background: var(--surface); color: var(--ink);
+  border: 1px solid var(--line); }

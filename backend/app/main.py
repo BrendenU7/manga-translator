@@ -166,6 +166,13 @@ def _batch_json(batch: jobs.Batch) -> dict:
     }
 
 
+def _check_text_bg(text_bg: str) -> str:
+    """Background behind the text for every bubble (none | box | soft)."""
+    if text_bg not in ("none", "box", "soft"):
+        raise HTTPException(400, f"Unknown text background: {text_bg}")
+    return text_bg
+
+
 def _check_options(source_lang: str, target_lang: str, style: str, font_style: str = "manga",
                    quality: str = pricing.DEFAULT_QUALITY):
     if source_lang not in config.SOURCE_LANGS or target_lang not in config.TARGET_LANGS:
@@ -206,6 +213,7 @@ async def create_job(file: UploadFile = File(...),
                      style: str = Form("standard"),
                      glossary: str = Form(""),
                      font_style: str = Form("manga"),
+                     text_bg: str = Form("none"),
                      enhance: bool = Form(False),
                      quality: str = Form(pricing.DEFAULT_QUALITY),
                      user: User = Depends(current_user)):
@@ -221,7 +229,7 @@ async def create_job(file: UploadFile = File(...),
     name = file.filename or "page.png"
     batch = jobs.create_batch([archives.Page(name, data)], name, user.id,
                               source_lang, target_lang, style, glossary[:2000], font_style, enhance,
-                              quality)
+                              quality, _check_text_bg(text_bg))
     data = _job_json(jobs.get_job(batch.page_ids[0]))
     data["batch_id"] = batch.id
     return data
@@ -299,6 +307,7 @@ async def create_batch(files: list[UploadFile] = File(...),
                        style: str = Form("standard"),
                        glossary: str = Form(""),
                        font_style: str = Form("manga"),
+                       text_bg: str = Form("none"),
                        enhance: bool = Form(False),
                        quality: str = Form(pricing.DEFAULT_QUALITY),
                        name: str = Form(""),
@@ -322,7 +331,7 @@ async def create_batch(files: list[UploadFile] = File(...),
     # Optional display name (the extension sends the page title); otherwise use the file names
     name = name.strip()[:120] or (uploads[0][0] if len(uploads) == 1 else f"{len(uploads)} files")
     batch = jobs.create_batch(pages, name, user.id, source_lang, target_lang, style, glossary[:2000],
-                              font_style, enhance, quality)
+                              font_style, enhance, quality, _check_text_bg(text_bg))
     return _batch_json(batch)
 
 

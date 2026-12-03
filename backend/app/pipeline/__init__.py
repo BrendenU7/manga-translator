@@ -74,10 +74,11 @@ def run_pipeline(img: np.ndarray, source_lang: str, target_lang: str,
                  progress: ProgressFn = lambda s: None,
                  style: str = "standard", glossary: str = "",
                  context: PageContext | None = None, font_style: str = "manga",
-                 quality: str = "economy", usage: dict | None = None):
+                 quality: str = "economy", usage: dict | None = None, text_bg: str = "none"):
     """Translate one page. Returns (regions, cleaned_image, translated_image).
 
     usage: optional dict; filled with the Claude tokens used and their estimated cost.
+    text_bg: background behind every bubble's text (none | box | soft), chosen at upload.
     """
     published = False
     try:
@@ -91,6 +92,8 @@ def run_pipeline(img: np.ndarray, source_lang: str, target_lang: str,
         if context:
             context.publish([{"source": r.source_text, "text": r.translated_text} for r in regions])
             published = True
+        for r in regions:
+            r.text_bg = text_bg  # each bubble can still be changed later in the editor
         cleaned, result = finish_page(img, regions, text_mask, target_lang, progress, font_style)
         return regions, cleaned, result
     finally:

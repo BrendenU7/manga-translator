@@ -122,6 +122,7 @@ $("#translate-btn").addEventListener("click", async () => {
   form.append("style", $("#style").value);
   form.append("glossary", $("#glossary").value);
   form.append("font_style", $("#font-style").value);
+  form.append("text_bg", $("#text-bg").value);
   form.append("quality", $("#quality").value);
   form.append("enhance", $("#enhance").checked ? "true" : "false");
 
@@ -594,6 +595,7 @@ function showResult(page) {
     row.querySelector(".nudge-reset").classList.toggle("moved", !!(r.offset_x || r.offset_y));
     list.appendChild(row);
   });
+  updatePageBg();
   // The first page shown for a batch: scroll so the toolbar sits at the top, then
   // toolbar + whole page + editor fill the screen
   // (no auto-scroll: the progress cards above stay in view, the page is just below)
@@ -847,6 +849,18 @@ function rowControl(selector) {
 }
 $("#pop-smaller").addEventListener("click", () => { rowControl(".size-down")?.click(); syncPop(); });
 $("#pop-bigger").addEventListener("click", () => { rowControl(".size-up")?.click(); syncPop(); });
+// Whole page background: shows the bubbles' common choice ("Mixed" if they differ) and
+// sets every bubble on the page at once
+function updatePageBg() {
+  const values = new Set([...document.querySelectorAll("#bubbles .text-bg")].map((s) => s.value));
+  $("#page-bg").value = values.size === 1 ? [...values][0] : "mixed";
+}
+$("#page-bg").addEventListener("change", (e) => {
+  document.querySelectorAll("#bubbles .text-bg").forEach((s) => { s.value = e.target.value; });
+  syncPop();
+  saveEdits();
+});
+
 $("#pop-bg").addEventListener("change", (e) => {
   const sel = rowControl(".text-bg");
   if (!sel) return;
@@ -903,6 +917,7 @@ $("#bubbles").addEventListener("click", (e) => {
   saveEdits();
 });
 $("#bubbles").addEventListener("change", (e) => {
+  if (e.target.classList.contains("text-bg")) updatePageBg();
   if (e.target.classList.contains("fit-orig") || e.target.classList.contains("text-bg")) saveEdits();
 });
 

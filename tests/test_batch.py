@@ -319,3 +319,36 @@ def test_editor_saves_size_and_fit_per_bubble(tmp_path, monkeypatch):
     r = TextRegion.from_dict(job.regions[0])
     assert r.font_scale == 2.0 and r.fit_original is True
     assert (job.dir / "translated.png").exists()
+
+
+def test_text_background_chosen_at_upload(tmp_path, monkeypatch):
+    """The upload's text background is stored on the batch and every page, and applied to
+    every bubble when the page is lettered (each bubble can still change it later)."""
+    from backend.app import jobs, pipeline
+    import numpy as np
+    from backend.app.pipeline.models import TextRegion
+    seen = {}
+
+    def fake_finish(img, regions, mask, target_lang, progress, font_style="manga"):
+        seen["bg"] = [r.text_bg for r in regions]
+        return img, img
+    monkeypatch.setattr(pipeline, "prepare_page", lambda img, src, prog: ([TextRegion(id=0, box=(0, 0, 5, 5)), TextRegion(id=1, box=(6, 6, 9, 9))], None))
+    monkeypatch.setattr(pipeline, "translate_page", lambda img, regions, *a, **k: regions)
+    monkeypatch.setattr(pipeline, "finish_page", fake_finish)
+    pipeline.run_pipeline(np.zeros((10, 10, 3), np.uint8), "ja", "en", text_bg="soft")
+    assert seen["bg"] == ["soft", "soft"]
+    pipeline.run_pipeline(np.zeros((10, 10, 3), np.uint8), "ja", "en")
+    assert seen["bg"] == ["none", "none"]          # default: no background
+    assert jobs.Batch(id="x", name="n").text_bg == "none"
+    assert jobs.Job(id="y", filename="f", source_lang="ja", target_lang="en").text_bg == "none"
+
+
+def test_upload_accepts_text_background(client):
+    from backend.app import jobs
+    files = [("files", ("p1.png", png_bytes(), "image/png"))]
+    assert client.post("/api/batches", files=files, data={"text_bg": "neon"}).status_code == 400
+    batch = client.post("/api/batches", files=files, data={"text_bg": "box"}).json()
+    assert jobs.get_batch(batch["id"]).text_bg == "box"
+    assert all(jobs.get_job(pid).text_bg == "box" for pid in jobs.get_batch(batch["id"]).page_ids)
+    plain = client.post("/api/batches", files=files).json()
+    assert jobs.get_batch(plain["id"]).text_bg == "none"   # default

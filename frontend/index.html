@@ -71,6 +71,10 @@
           </select>
         </label>
         <label>Font <select id="font-style"></select></label>
+        <label title="A background behind every bubble's text makes it easier to read over busy artwork. You can still change each bubble afterwards.">
+          Text background <select id="text-bg">
+            <option value="none" selected>None</option><option value="box">Box</option><option value="soft">Soft</option>
+          </select></label>
         <span id="font-preview" class="font-preview font-manga" aria-hidden="true">Hey, wait up!</span>
         <button id="translate-btn" disabled>Translate</button>
       </div>
@@ -198,6 +202,11 @@
         <div class="edit-actions" id="edit-actions">
           <button id="rerender-btn">Re-render page</button>
           <label>Font <select id="edit-font"></select></label>
+          <label title="Set the background behind the text for every bubble on this page">Whole page background
+            <select id="page-bg">
+              <option value="mixed" disabled hidden>Mixed</option>
+              <option value="none">None</option><option value="box">Box</option><option value="soft">Soft</option>
+            </select></label>
         </div>
         <div class="again" id="again-box">
           <span class="note">Not happy with it?</span>

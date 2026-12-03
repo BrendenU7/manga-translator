@@ -99,6 +99,7 @@ class Job:
     style: str = "standard"
     glossary: str = ""
     font_style: str = "manga"
+    text_bg: str = "none"           # background behind the text for every bubble: none | box | soft
     enhance: bool = False           # clean up a low-quality scan first (pipeline/enhance.py)
     quality: str = "economy"        # economy (Haiku) | best (Sonnet), see pricing.py
     usage: dict = field(default_factory=dict)  # Claude tokens + estimated cost for this page
@@ -153,9 +154,10 @@ class _Chain:
 
 def _create_job(data: bytes, filename: str, owner: int, source_lang: str, target_lang: str,
                 style: str, glossary: str, batch_id: str = "", page_index: int = 0,
-                font_style: str = "manga", enhance: bool = False, quality: str = "economy") -> Job:
+                font_style: str = "manga", enhance: bool = False, quality: str = "economy",
+                text_bg: str = "none") -> Job:
     job = Job(id=_new_id(), filename=filename, source_lang=source_lang, target_lang=target_lang,
-              style=style, glossary=glossary, font_style=font_style, enhance=enhance,
+              style=style, glossary=glossary, font_style=font_style, text_bg=text_bg, enhance=enhance,
               quality=quality, owner=owner,
               created_at=time.time(), batch_id=batch_id, page_index=page_index)
     job.dir.mkdir(parents=True, exist_ok=True)
@@ -240,7 +242,8 @@ def _run(job: Job, context: PageContext | None = None, earlier_usage: dict | Non
             regions, cleaned, result = run_pipeline(img, job.source_lang, job.target_lang, progress,
                                                     style=job.style, glossary=job.glossary,
                                                     context=context, font_style=job.font_style,
-                                                    quality=job.quality, usage=usage)
+                                                    quality=job.quality, usage=usage,
+                                                    text_bg=job.text_bg)
         finally:
             job.usage = usage  # record what Claude cost even if a later step failed
         if job.id in _deleted:
@@ -338,7 +341,7 @@ def _recover_job(job_id: str, batch: "Batch", index: int) -> Job | None:
     done = (folder / "translated.png").exists()
     job = Job(id=job_id, filename=f"page {index + 1}", source_lang=batch.source_lang,
               target_lang=batch.target_lang, style=batch.style, font_style=batch.font_style,
-              quality=batch.quality, owner=batch.owner, created_at=batch.created_at,
+              text_bg=batch.text_bg, quality=batch.quality, owner=batch.owner, created_at=batch.created_at,
               batch_id=batch.id, page_index=index,
               status="done" if done else "error", stage="done" if done else "error",
               error="" if done else "This page's saved data was damaged. Please translate it again.")
@@ -369,6 +372,7 @@ class Batch:
     target_lang: str = "en"
     style: str = "standard"
     font_style: str = "manga"
+    text_bg: str = "none"   # background behind the text, chosen at upload (none | box | soft)
     enhance: bool = False
     quality: str = "economy"
     page_ids: list[str] = field(default_factory=list)
@@ -396,14 +400,14 @@ class Batch:
 
 def create_batch(pages, name: str, owner: int, source_lang: str, target_lang: str,
                  style: str = "standard", glossary: str = "", font_style: str = "manga",
-                 enhance: bool = False, quality: str = "economy") -> Batch:
+                 enhance: bool = False, quality: str = "economy", text_bg: str = "none") -> Batch:
     """pages: list of archives.Page, in reading order."""
     batch = Batch(id=_new_id(), name=name, owner=owner, created_at=time.time(),
                   source_lang=source_lang, target_lang=target_lang, style=style,
-                  font_style=font_style, enhance=enhance, quality=quality)
+                  font_style=font_style, text_bg=text_bg, enhance=enhance, quality=quality)
     page_jobs = [_create_job(page.data, page.name, owner, source_lang, target_lang, style, glossary,
                              batch_id=batch.id, page_index=i, font_style=font_style, enhance=enhance,
-                             quality=quality)
+                             quality=quality, text_bg=text_bg)
                  for i, page in enumerate(pages)]
     batch.page_ids = [j.id for j in page_jobs]
     batch.save()
